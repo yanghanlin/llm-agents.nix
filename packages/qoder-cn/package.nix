@@ -2,6 +2,7 @@
 
 callPackage ../qoder/common.nix { } {
   pname = "qoder-cn";
+  teamId = "9DFNGU9AK5";
   appName = "Qoder CN";
   linuxInstallDir = "Qoder-CN";
   homepage = "https://qoder.cn/qoder";

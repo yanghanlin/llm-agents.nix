@@ -1,0 +1,71 @@
+name: Qoder package smoke tests
+on:
+  push:
+    branches: [verify/qoder-pr-checks]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [qoder, qoder-cn]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@main
+      - name: Build, verify signature, and launch
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          out=$(nix build --no-link --print-out-paths ".#$PKG")
+          apps=("$out"/Applications/*.app)
+          app="${apps[0]}"
+          codesign --verify --deep --strict "$app"
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+          test "$version" = "$(nix eval --raw ".#$PKG.version")"
+          "$out/bin/$PKG" --user-data-dir="$RUNNER_TEMP/profile" > "$RUNNER_TEMP/qoder.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if ! kill -0 "$pid"; then tail -50 "$RUNNER_TEMP/qoder.log"; exit 1; fi
+            if ps -axo ppid=,command= | awk -v parent="$pid" '$1==parent && /--type=renderer/ {ready=1} END {exit !ready}'; then
+              echo "$PKG $version started a renderer on $(uname -m)"
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -50 "$RUNNER_TEMP/qoder.log"
+          exit 1
+  updater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [qoder, qoder-cn]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@main
+      - name: Run scheduled updater against an older pin
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          file=packages/$PKG/hashes.json
+          jq '.sources |= map_values(.version = "0.6.8")' "$file" > "$RUNNER_TEMP/older.json"
+          cp "$RUNNER_TEMP/older.json" "$file"
+          git -c user.name=Test -c user.email=test@example.org commit -am 'Local older pin for updater smoke test'
+          git update-ref refs/remotes/origin/main HEAD
+          cp -r .github/ci "$RUNNER_TEMP/ci"
+          cp -r scripts/updater "$RUNNER_TEMP/ci/updater"
+          nix develop -c "$RUNNER_TEMP/ci/update.py" package "$PKG"
+          jq -e 'all(.sources[]; .version != "0.6.8")' "$file"
+          test "$(git diff --name-only)" = "$file"

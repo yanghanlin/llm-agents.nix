@@ -2,7 +2,9 @@
   lib,
   stdenv,
   fetchurl,
-  autoPatchelfHook,
+  formatelf,
+  codesignCheckHook,
+  mkCodesignCheck,
   dpkg,
   flake,
   mkUpdater,
@@ -62,6 +64,7 @@
   homepage,
   changelog,
   sources,
+  teamId,
 }:
 
 let
@@ -74,10 +77,14 @@ stdenv.mkDerivation {
 
   src = fetchurl { inherit (source) url hash; };
 
+  doInstallCheck = !isLinux;
+  nativeInstallCheckInputs = lib.optionals (!isLinux) [ codesignCheckHook ];
+  codesignTeamId = teamId;
+
   strictDeps = true;
   nativeBuildInputs =
     lib.optionals isLinux [
-      autoPatchelfHook
+      formatelf
       dpkg
       makeWrapper
       wrapGAppsHook3
@@ -130,7 +137,7 @@ stdenv.mkDerivation {
     wayland
   ];
 
-  # autoPatchelfHook adds runtimeDependencies to the RUNPATH of executables
+  # The ELF fixup adds runtimeDependencies to the RUNPATH of executables
   # only. libGL and libvulkan are dlopen()ed from the bundled ANGLE libraries,
   # so their directories have to be appended to every ELF file instead.
   appendRunpaths = lib.optionals isLinux [
@@ -195,6 +202,11 @@ stdenv.mkDerivation {
 
   passthru = {
     category = "AI Coding Agents";
+    tests.codesign = mkCodesignCheck {
+      name = pname;
+      inherit teamId;
+      srcs = [ (fetchurl { inherit (sources.aarch64-darwin) url hash; }) ];
+    };
     updater = mkUpdater {
       kind = "script";
       tools = [ yq-go ];

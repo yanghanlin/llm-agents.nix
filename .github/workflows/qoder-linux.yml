@@ -1,0 +1,52 @@
+name: Qoder on Ubuntu with Nix
+on:
+  push:
+    branches: [verify/qoder-pr-checks]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+        package: [qoder, qoder-cn]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@main
+      - name: Build and launch on a virtual display
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          source /etc/os-release
+          uname -m
+          if ! command -v Xvfb || ! command -v xwininfo; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb x11-utils
+          fi
+          out=$(nix build --no-link --print-out-paths ".#$PKG")
+          if [[ "$VERSION_ID" == "22.04" ]]; then dbus-run-session -- bash .github/ci/qoder-linux-smoke.sh "$out" "$PKG"; fi
+      - name: Launch with an executable-specific AppArmor profile
+        if: startsWith(matrix.runner, 'ubuntu-24.04')
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          out=$(nix build --no-link --print-out-paths ".#$PKG")
+          exe=("$out"/opt/*/"$PKG")
+          test -x "${exe[0]}"
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          cat > "$RUNNER_TEMP/qoder.apparmor" <<PROFILE
+          abi <abi/4.0>,
+          include <tunables/global>
+          "${exe[0]}" flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          sudo apparmor_parser -r "$RUNNER_TEMP/qoder.apparmor"
+          dbus-run-session -- bash .github/ci/qoder-linux-smoke.sh "$out" "$PKG"

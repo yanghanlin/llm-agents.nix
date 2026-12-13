@@ -25,6 +25,9 @@ jobs:
           set -euo pipefail
           cat /etc/os-release
           uname -m
-          command -v Xvfb || (sudo apt-get update && sudo apt-get install -y xvfb)
+          if ! command -v Xvfb || ! command -v xwininfo; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb x11-utils
+          fi
           out=$(nix build --no-link --print-out-paths ".#$PKG")
           dbus-run-session -- bash .github/ci/qoder-linux-smoke.sh "$out" "$PKG"

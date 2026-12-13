@@ -22,8 +22,8 @@ app=$!
 trap 'kill "$app" "$xvfb" 2>/dev/null || true' EXIT
 for i in {1..40}; do
   kill -0 "$app" 2>/dev/null || break
-  if ps -eo args= | awk -v dir="$profile/user" 'index($0, "--user-data-dir=" dir) && /--type=renderer/ && $0 !~ /awk/ { found=1 } END { exit !found }'; then
-    echo "$pkg started a renderer on $(uname -m)"
+  if xwininfo -root -tree | awk '/"[^"]*[Qq]oder[^"]*".* [1-9][0-9][0-9]+x[1-9][0-9][0-9]+/ { found=1; print } END { exit !found }'; then
+    echo "$pkg opened an application window on $(uname -m)"
     exit 0
   fi
   sleep 1

@@ -14,6 +14,11 @@ inputs."nixpkgs".lib.extend (
     };
 
     maintainers = prev.maintainers // {
+      yanghanlin = {
+        github = "yanghanlin";
+        githubId = 8692892;
+        name = "Yang Hanlin";
+      };
       silicalet = {
         github = "silicalet";
         githubId = 188071249;

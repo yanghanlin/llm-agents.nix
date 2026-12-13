@@ -31,3 +31,22 @@ jobs:
           fi
           out=$(nix build --no-link --print-out-paths ".#$PKG")
           dbus-run-session -- bash .github/ci/qoder-linux-smoke.sh "$out" "$PKG"
+      - name: Retry with an executable-specific AppArmor profile
+        if: failure() && startsWith(matrix.runner, 'ubuntu-24.04')
+        env:
+          PKG: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          out=$(nix build --no-link --print-out-paths ".#$PKG")
+          exe=("$out"/opt/*/"$PKG")
+          test -x "${exe[0]}"
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          cat > "$RUNNER_TEMP/qoder.apparmor" <<PROFILE
+          abi <abi/4.0>,
+          include <tunables/global>
+          "${exe[0]}" flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          sudo apparmor_parser -r "$RUNNER_TEMP/qoder.apparmor"
+          dbus-run-session -- bash .github/ci/qoder-linux-smoke.sh "$out" "$PKG"

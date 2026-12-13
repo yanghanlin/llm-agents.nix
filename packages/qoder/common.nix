@@ -171,6 +171,14 @@ stdenv.mkDerivation {
         cp -a usr/share/applications usr/share/icons "$out/share/"
         app="$out/opt/${linuxInstallDir}"
 
+        # Ship the vendor user-namespace policy for hosts that restrict Chromium.
+        # Give it a separate name so the native deb can keep its own profile.
+        mkdir -p "$out/etc/apparmor.d"
+        substitute "$app/resources/apparmor-profile" "$out/etc/apparmor.d/${pname}-nix" \
+          --replace-fail 'profile "${pname}" "/opt/${linuxInstallDir}/${pname}"' \
+            "profile \"${pname}-nix\" \"$app/${pname}\"" \
+          --replace-fail '<local/${pname}>' '<local/${pname}-nix>'
+
         # NixOS uses Chromium's user-namespace sandbox.
         chmod 0755 "$app/chrome-sandbox"
 

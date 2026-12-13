@@ -63,6 +63,9 @@ jobs:
           jq '.sources |= map_values(.version = "0.6.8")' "$file" > "$RUNNER_TEMP/older.json"
           cp "$RUNNER_TEMP/older.json" "$file"
           git -c user.name=Test -c user.email=test@example.org commit -am 'Local older pin for updater smoke test'
-          python3 .github/ci/update.py package "$PKG"
+          git update-ref refs/remotes/origin/main HEAD
+          cp -r .github/ci "$RUNNER_TEMP/ci"
+          cp -r scripts/updater "$RUNNER_TEMP/ci/updater"
+          nix develop -c "$RUNNER_TEMP/ci/update.py" package "$PKG"
           jq -e 'all(.sources[]; .version != "0.6.8")' "$file"
           test "$(git diff --name-only)" = "$file"
